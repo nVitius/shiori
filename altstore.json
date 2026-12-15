@@ -1,0 +1,31 @@
+{
+  "name": "Shiori Preview · nVitius",
+  "identifier": "io.github.nvitius.shiori.preview",
+  "apps": [
+    {
+      "name": "Shiori",
+      "bundleIdentifier": "com.owencramer.vnhub",
+      "developerName": "nVitius (unofficial Shiori build)",
+      "localizedDescription": "Play compatible visual novels you own on Steam. No games are included.",
+      "iconURL": "https://github.com/nVitius/shiori/releases/download/altstore-0.1.0-350/Icon.png",
+      "category": "games",
+      "versions": [
+        {
+          "version": "0.1.0",
+          "buildVersion": "350",
+          "date": "2026-12-14",
+          "downloadURL": "https://github.com/nVitius/shiori/releases/download/altstore-0.1.0-350/Shiori.ipa",
+          "size": 57803862,
+          "minOSVersion": "26.0"
+        }
+      ],
+      "appPermissions": {
+        "entitlements": [],
+        "privacy": {
+          "NSBluetoothAlwaysUsageDescription": "Shiori uses Bluetooth to connect game controllers."
+        }
+      }
+    }
+  ],
+  "news": []
+}
