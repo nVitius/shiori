@@ -11,7 +11,7 @@ import tempfile
 import unicodedata
 
 HERE = Path(__file__).resolve().parent
-PLAYER = "a2e7d92baf333f4a650b1994b4698df5a9094beb"
+PLAYER = "ce90cbd9c75b7a642ebcfe39c8f352eaf89ee68c"
 
 def run(*args, cwd=None):
     subprocess.run(args, cwd=cwd, check=True)
