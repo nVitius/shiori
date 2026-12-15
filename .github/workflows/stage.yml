@@ -1,0 +1,97 @@
+name: Stage Shiori preview
+
+# This branch is specific to the nVitius fork. Only populate an existing draft.
+on:
+  push:
+    branches: [altstore-publisher]
+
+permissions:
+  contents: read
+
+env:
+  GH_REPO: nVitius/shiori
+  PLAYER: a2e7d92baf333f4a650b1994b4698df5a9094beb
+  CANDIDATE: "49424764175"
+  DRAFT: "482451757"
+  TAG: altstore-0.1.0-349
+
+jobs:
+  companions:
+    if: github.repository == 'nVitius/shiori' && github.actor == 'nVitius'
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - name: Reassemble and check reviewed source bundles
+        run: |
+          python3 native/assemble.py dist
+          python3 renpy/assemble.py --output dist
+          (cd dist && sha256sum Shiori-*.tar.xz > sources.sha256)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sources
+          path: |
+            dist/Shiori-Native-Sources.tar.xz
+            dist/Shiori-RenPy-iOS-Device.tar.xz
+            dist/sources.sha256
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 3
+
+  candidate:
+    if: github.repository == 'nVitius/shiori' && github.actor == 'nVitius'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Check the pinned player build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for _ in {1..120}; do
+            info=$(gh api "repos/$GH_REPO/actions/runs/$CANDIDATE")
+            jq -e --arg player "$PLAYER" '.head_sha == $player and .path == ".github/workflows/altstore.yml" and .event == "push"' <<< "$info"
+            if jq -e '.status == "completed"' <<< "$info" >/dev/null; then
+              jq -e '.conclusion == "success"' <<< "$info"
+              exit
+            fi
+            sleep 55
+          done
+          exit 1
+
+  stage:
+    needs: [companions, candidate]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      # No checkout, third-party actions or execution of downloaded files in this job.
+      - name: Attach verified artifacts to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh run download "$GITHUB_RUN_ID" --name sources -D files
+          gh run download "$CANDIDATE" --name "Shiori-AltStore-$PLAYER" -D files
+          cd files
+          sha256sum --check SHA256SUMS
+          sha256sum --check sources.sha256
+          echo '48538b13e3e7d709e2ad56d9ea4f2cb7503aa9aa5c547af0552407e466722dd2  Icon.png' | sha256sum --check
+          for file in Shiori.ipa Shiori-Native-Sources.tar.xz Shiori-RenPy-iOS-Device.tar.xz; do
+            test -f "$file" && test ! -L "$file" || exit 1
+            metadata=$(gh api "repos/$GH_REPO/releases/$DRAFT")
+            jq -e --arg sha "$PLAYER" --arg tag "$TAG" '.draft and .prerelease and .target_commitish == $sha and .tag_name == $tag' <<< "$metadata"
+            digest="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            if jq -e --arg name "$file" --arg digest "$digest" '.assets[] | select(.name == $name and .digest == $digest)' <<< "$metadata" >/dev/null; then
+              continue
+            fi
+            gh release upload "$TAG" "$file"
+            gh api "repos/$GH_REPO/releases/$DRAFT" | jq -e --arg name "$file" --arg digest "$digest" \
+              '.assets[] | select(.name == $name and .state == "uploaded" and .digest == $digest) | .name'
+          done
