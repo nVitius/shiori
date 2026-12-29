@@ -12,8 +12,8 @@ enum KiriKiriArchiveCheck {
     enum Encryption {
         /// CxDec: needs the title's scheme from GARbro's database (GARbroDatabase).
         case cx
-        /// KiriKiri Z's Hx (an `Hxv4` index chunk): the engine opens it when GARbro has the
-        /// title's keys.
+        /// KiriKiri Z's Hx (an `Hxv4` index chunk): the engine opens it with the title's keys,
+        /// from GARbro's database or the game's executable.
         case hx
     }
 
@@ -31,7 +31,8 @@ enum KiriKiriArchiveCheck {
     enum ShioriEngineBlocker {
         /// NEKO WORKs archives (`neko` or `eliF` index chunks): NEKOPARA and its family.
         case nekoWorks
-        /// KiriKiri Z's Hx (playable when `GARbroDatabase.hxPlayable`).
+        /// KiriKiri Z's Hx (playable when `GARbroDatabase.hxPlayable`, or with the keys in the
+        /// game's executable).
         case hx
         /// CxDec with no scheme for the title.
         case cxWithoutScheme

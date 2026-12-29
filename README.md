@@ -49,7 +49,7 @@ Game files stay out of device backups. After you move to a new iPhone or restore
 
 Imports stay on this device across Steam refreshes and sign-outs. They don’t use Steam ownership records, synced collections, cloud saves or player reports.
 
-Importing a game checks its folder structure. Playback depends on the version of KiriKit included with Shiori.
+Importing a game checks its folder structure. Playback depends on the version of KiriKit included with Shiori. Some KiriKiri Z games (Hx archives) also need their original Windows executable beside the archives: Shiori reads the keys from it and never runs it. Executables wrapped in DRM don't work.
 
 Run `Scripts/check-local-games.sh` on a Mac with Xcode for generated import fixtures. An optional path to a trusted folder or ZIP adds a private import and reload test without running game scripts.
 

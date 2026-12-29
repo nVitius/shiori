@@ -55,11 +55,12 @@ enum ShioriKrkrRuntime {
         return root
     }
 
-    /// The PC executable's name (System.exeName); never opened.
-    static func exeName(in root: URL) -> String {
+    /// The PC executable's name (System.exeName), nil when the folder has none. It never runs;
+    /// for an Hx game without a scheme the engine reads the archives' keys from it.
+    static func exeName(in root: URL) -> String? {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? []
         return names.filter { $0.lowercased().hasSuffix(".exe") }
-            .first { !["unins", "steam", "setup", "config"].contains(where: $0.lowercased().contains) } ?? "game.exe"
+            .first { !["unins", "steam", "setup", "config"].contains(where: $0.lowercased().contains) }
     }
 
     /// The app ID in a library folder's name ("<app ID>-<name>"), 0 when it has none.
@@ -72,7 +73,9 @@ enum ShioriKrkrRuntime {
     static let unsupportedMessage = "Its archives are encrypted in a way Shiori can't open."
 
     /// Whether the engine can open the game (its archives' encryption); checked before
-    /// starting so the player sees Shiori's message rather than the game's decoy error.
+    /// starting so the player sees Shiori's message rather than the game's decoy error. An Hx
+    /// game GARbro doesn't have passes if its executable is there; whether that has the keys
+    /// is only known when the game starts.
     static func canOpen(gameFolder: URL, appID: UInt32) -> Bool {
         let scheme = URL.cachesDirectory.appendingPathComponent("KiriKiri/\(gameFolder.lastPathComponent)/scheme.shcx")
         let hasScheme = FileManager.default.fileExists(atPath: scheme.path) || GARbroDatabase.title(appID: appID) != nil
@@ -80,13 +83,13 @@ enum ShioriKrkrRuntime {
     }
 
     private static func blocked(gameFolder: URL, appID: UInt32?, hasScheme: Bool) -> Bool {
-        switch KiriKiriArchiveCheck.shioriEngineBlocker(base: gameFolder.appendingPathComponent("base", isDirectory: true),
-                                                        hasScheme: hasScheme) {
+        let base = gameFolder.appendingPathComponent("base", isDirectory: true)
+        switch KiriKiriArchiveCheck.shioriEngineBlocker(base: base, hasScheme: hasScheme) {
         case nil: return false
         case .hx:
-            // Hx titles whose index keys GARbro's database has (GARbroDatabase.hxPlayable).
+            // Hx keys come from GARbro's database (GARbroDatabase.hxPlayable) or the game's executable.
             let id = appID.flatMap { $0 == 0 ? nil : $0 } ?? folderAppID(gameFolder)
-            return !GARbroDatabase.hxPlayable(appID: id)
+            return !GARbroDatabase.hxPlayable(appID: id) && exeName(in: base) == nil
         // NEKO WORKs archives (neko, eliF) open with the key read from the archives themselves.
         case .nekoWorks: return false
         case .cxWithoutScheme: return true
@@ -127,8 +130,12 @@ enum ShioriKrkrRuntime {
         try? AVAudioSession.sharedInstance().setActive(true)
         let root = try prepareRoot(gameFolder: gameFolder)
         // GARbroDatabase.prepare put the game's CxDec scheme here before launch, if it has one.
-        let schemePath = FileManager.default.fileExists(atPath: scheme.path) ? scheme.path : nil
-        let exe = exeName(in: root)
+        // An Hx scheme without index keys can't open the game, and would keep the engine from
+        // reading them from the executable.
+        let schemeData = try? Data(contentsOf: scheme)
+        let hasNoHxKeys = schemeData.flatMap { GARbroDatabase.hxSummary(of: $0) }?.keys == 0
+        let schemePath = schemeData == nil || hasNoHxKeys ? nil : scheme.path
+        let exe = exeName(in: root) ?? "game.exe"
         let options: [String] = []
         let context = Unmanaged.passUnretained(messages).toOpaque()
         let status: Int32 = root.path.withCString { rootPointer in
@@ -172,6 +179,8 @@ enum ShioriKrkrRuntime {
                 }
             }
         }
+        // The engine's log says why (openEngineLog).
+        if status == Int32(SHIORIKRKR_ERROR_SCHEME) { throw Failure(errorDescription: unsupportedMessage) }
         guard status == Int32(SHIORIKRKR_OK) else {
             throw Failure(errorDescription: "The game couldn't start (\(status)).")
         }
